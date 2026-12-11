@@ -18,8 +18,8 @@ claim. See ``docs/beambench.md`` for the methodology and how to extend it.
 
 from __future__ import annotations
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 from hearweave import (
     delay_and_sum,
@@ -30,7 +30,6 @@ from hearweave import (
     srp_phat,
 )
 from hearweave.simulation import simulate_plane_wave, speech_like_probe
-
 
 INPUT_SNRS_DB = [-5, 0, 5, 10, 15]
 TARGET_AZIMUTH_DEG = 35.0
@@ -203,7 +202,7 @@ def main() -> None:
     assets.mkdir(parents=True, exist_ok=True)
 
     rows = [run_once(snr, seed=100 + i) for i, snr in enumerate(INPUT_SNRS_DB)]
-    for r, snr in zip(rows, INPUT_SNRS_DB):
+    for r, snr in zip(rows, INPUT_SNRS_DB, strict=True):
         r["requested_snr_db"] = float(snr)
     table = build_table(rows)
     plot_curve(rows, str(assets / "beambench_curve.png"))

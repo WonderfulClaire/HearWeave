@@ -29,7 +29,7 @@ SRP-PHAT direction score, and the corresponding 2 kHz delay-and-sum beam.
 
 General speech-enhancement repositories usually assume linear or circular tabletop arrays. Wearable devices have different constraints: temple microphones, left/right cooperation, small asymmetric sub-arrays, head shadowing, and strict compute budgets. HearWeave starts from those device geometries while keeping every baseline easy to inspect.
 
-## Included in v0.2
+## Included in v0.3
 
 - Smart-glasses 4-microphone and asymmetric 6-microphone earbud presets
 - Far-field multi-channel scene simulation with microphone-mismatch modelling
@@ -40,6 +40,7 @@ General speech-enhancement repositories usually assume linear or circular tablet
 - Binaural coherence enhancement baseline
 - SNR and SI-SDR metrics
 - Geometry, beampattern, and localization visualizations
+- Reproducible BeamBench benchmark comparing DAS vs MVDR under directional interference (`scripts/beambench.py`)
 - Synthetic smart-glasses sample scene with no recorded speech
 - Validated JSON + mono-WAV adapter for measured multichannel recordings
 - A [step-by-step tutorial](docs/TUTORIAL.md) and a [full algorithm reference](docs/ALGORITHMS.md) with derivations and parameter guidance
@@ -175,4 +176,3 @@ and a stable link (DOI, arXiv ID, or repository path)._
 ## License
 
 [MIT](LICENSE)
-
