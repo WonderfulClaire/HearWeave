@@ -84,6 +84,132 @@ class StreamingDelayAndSum:
         self._history = np.zeros_like(self._history)
 
 
+class StreamingMVDR:
+    """Stateful block-wise frequency-domain MVDR beamformer (STFT + WOLA).
+
+    Maintains an exponentially smoothed spatial covariance matrix per frequency
+    bin and solves the distortionless MVDR weights online as blocks arrive:
+
+        R_t(f) = alpha * R_{t-1}(f) + (1 - alpha) * x_t(f) x_t(f)^H
+        w_t(f) = (R_t(f) + gamma * I)^{-1} d(f) / (d(f)^H (R_t(f) + gamma * I)^{-1} d(f))
+
+    Uses 50%-overlap sqrt-Hann analysis/synthesis windows for exact COLA
+    reconstruction and an internal FIFO so arbitrary callback block sizes produce
+    identical outputs with fixed algorithmic latency ``n_fft`` samples.
+    """
+
+    def __init__(
+        self,
+        geometry: ArrayGeometry,
+        sample_rate_hz: int,
+        look_azimuth_deg: float,
+        *,
+        look_elevation_deg: float = 0.0,
+        n_fft: int = 256,
+        forgetting_factor: float = 0.96,
+        diagonal_loading: float = 1e-2,
+    ) -> None:
+        if sample_rate_hz <= 0:
+            raise ValueError("sample_rate_hz must be positive")
+        if n_fft < 32 or (n_fft & (n_fft - 1)) != 0:
+            raise ValueError("n_fft must be a power of two >= 32")
+        if not (0.0 < forgetting_factor < 1.0):
+            raise ValueError("forgetting_factor must lie in (0, 1)")
+        if diagonal_loading <= 0:
+            raise ValueError("diagonal_loading must be positive")
+
+        self.geometry = geometry
+        self.sample_rate_hz = sample_rate_hz
+        self.n_fft = n_fft
+        self.hop_size = n_fft // 2
+        self.latency_samples = n_fft
+        self.forgetting_factor = forgetting_factor
+        self.diagonal_loading = diagonal_loading
+
+        # Periodic Hann window satisfies exact 50%-overlap COLA: sum(win^2) == 1
+        n = np.arange(n_fft, dtype=float)
+        hann = 0.5 - 0.5 * np.cos(2.0 * np.pi * n / n_fft)
+        self._window = np.sqrt(hann)
+
+        freqs = np.fft.rfftfreq(n_fft, d=1.0 / sample_rate_hz)
+        delays = relative_arrival_delays(geometry, look_azimuth_deg, look_elevation_deg)
+        self._steering = np.exp(-2j * np.pi * freqs[:, None] * delays[None, :])
+        self._n_bins = freqs.size
+        self._n_mics = geometry.microphone_count
+
+        self.reset()
+
+    def reset(self) -> None:
+        """Reset FIFO buffers, overlap-add tail, and spatial covariance state."""
+        eye = np.eye(self._n_mics, dtype=np.complex128)
+        self._cov = np.broadcast_to(eye * 1e-3, (self._n_bins, self._n_mics, self._n_mics)).copy()
+        self._frame_count = 0
+        self._in_queue = np.zeros((self._n_mics, self.hop_size), dtype=float)
+        self._prev_half = np.zeros((self._n_mics, self.hop_size), dtype=float)
+        self._ola_tail = np.zeros(self.hop_size, dtype=float)
+        self._out_queue = np.zeros(0, dtype=float)
+
+    def _process_hop(self, hop: FloatArray, *, update_covariance: bool) -> FloatArray:
+        frame = np.concatenate([self._prev_half, hop], axis=1)
+        self._prev_half = hop.copy()
+
+        windowed = frame * self._window[None, :]
+        spec = np.fft.rfft(windowed, n=self.n_fft, axis=-1)  # [M, F]
+        out_spec = np.empty(self._n_bins, dtype=np.complex128)
+
+        alpha = self.forgetting_factor
+        eye = np.eye(self._n_mics, dtype=np.complex128)
+        for f in range(self._n_bins):
+            x = spec[:, f]
+            if update_covariance:
+                outer = np.outer(x, x.conj())
+                if self._frame_count == 0:
+                    self._cov[f] = outer
+                else:
+                    self._cov[f] = alpha * self._cov[f] + (1.0 - alpha) * outer
+            cov = self._cov[f]
+            scale = max(float(np.trace(cov).real / self._n_mics), 1e-12)
+            loaded = cov + (self.diagonal_loading * scale) * eye
+            d = self._steering[f]
+            inv_d = np.linalg.solve(loaded, d)
+            weights = inv_d / (d.conj() @ inv_d + 1e-12)
+            out_spec[f] = weights.conj() @ x
+
+        if update_covariance:
+            self._frame_count += 1
+
+        time_frame = np.fft.irfft(out_spec, n=self.n_fft) * self._window
+        out_hop = self._ola_tail + time_frame[: self.hop_size]
+        self._ola_tail = time_frame[self.hop_size :].copy()
+        return out_hop
+
+    def process_block(self, block: ArrayLike, *, update_covariance: bool = True) -> FloatArray:
+        """Process one multichannel block of shape ``(microphones, block_samples)``."""
+        samples = np.asarray(block, dtype=float)
+        if samples.ndim != 2 or samples.shape[0] != self._n_mics:
+            raise ValueError("block must have shape (microphones, block_samples)")
+        block_size = samples.shape[1]
+        if block_size == 0:
+            return np.zeros(0, dtype=float)
+
+        self._in_queue = np.concatenate([self._in_queue, samples], axis=1)
+        produced = []
+        while self._in_queue.shape[1] >= self.hop_size:
+            hop = self._in_queue[:, : self.hop_size]
+            self._in_queue = self._in_queue[:, self.hop_size :]
+            produced.append(self._process_hop(hop, update_covariance=update_covariance))
+        if produced:
+            self._out_queue = np.concatenate([self._out_queue, *produced])
+
+        if self._out_queue.size < block_size:
+            pad = np.zeros(block_size - self._out_queue.size, dtype=float)
+            self._out_queue = np.concatenate([pad, self._out_queue])
+
+        out = self._out_queue[:block_size].copy()
+        self._out_queue = self._out_queue[block_size:]
+        return out
+
+
 def stream_blocks(
     signals: ArrayLike,
     block_size: int,

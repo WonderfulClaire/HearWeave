@@ -29,12 +29,14 @@ SRP-PHAT direction score, and the corresponding 2 kHz delay-and-sum beam.
 
 General speech-enhancement repositories usually assume linear or circular tabletop arrays. Wearable devices have different constraints: temple microphones, left/right cooperation, small asymmetric sub-arrays, head shadowing, and strict compute budgets. HearWeave starts from those device geometries while keeping every baseline easy to inspect.
 
-## Included in v0.3
+## Included in v0.4
 
 - Smart-glasses 4-microphone and asymmetric 6-microphone earbud presets
 - Far-field multi-channel scene simulation with microphone-mismatch modelling
+- **Spherical-head acoustic diffraction & head-shadow simulation** (`head_shadow_delays`, `head_shadow_transfer`, `simulate_head_shadow_scene`: Woodworth-Schlosberg creeping-wave ITD + Brown-Duda frequency-dependent ILD)
+- **3-D Allen-Berkley Image-Source Method (ISM) room impulse response simulator** (`RoomConfig`, `generate_ism_rir`, `simulate_reverberant_scene`, `direct_to_reverberant_ratio_db`)
 - Delay-and-sum and frequency-domain MVDR beamforming
-- Streaming block-based delay-and-sum with verified sample-exact latency
+- **Streaming block-based delay-and-sum AND online adaptive `StreamingMVDR`** (50%-overlap sqrt-Hann WOLA, exponential covariance smoothing, arbitrary callback block sizes)
 - GCC-PHAT pairwise delay estimation
 - Grid-based azimuth localization and band-limited, coherence-weighted SRP-PHAT
 - Binaural coherence enhancement baseline
@@ -142,10 +144,10 @@ HearWeave is research and prototyping software—not a hearing aid, safety devic
 - [x] Streaming/block-processing interfaces (v0.2, delay-and-sum)
 - [x] BeamBench integration examples (v0.3, reproducible DAS vs MVDR on synthetic glasses scene with interferer)
 - [x] PyPI package and Trusted Publishing (v0.3)
-- [ ] Measured and simulated wearable RIR loaders
+- [x] Measured and simulated wearable RIR loaders (v0.4, 3-D Allen-Berkley ISM simulator)
 - [ ] Multi-source tracking
-- [ ] Head-shadow simulation
-- [ ] Streaming MVDR and block-based localization
+- [x] Head-shadow simulation (v0.4, Woodworth-Schlosberg ITD + Brown-Duda spherical diffraction ILD)
+- [x] Streaming MVDR (v0.4, STFT/WOLA recursive covariance adaptive MVDR) and block-based localization
 - [ ] ONNX-friendly low-compute baselines
 - [x] Real-device recording manifest, validated WAV adapter, and evaluation protocol
 - [ ] Measured dataset releases and device-specific calibration adapters

@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.0] - 2026-12-18
+
+### Added
+
+- `hearweave.head_shadow` (`head_shadow_delays`, `head_shadow_transfer`,
+  `simulate_head_shadow_scene`): spherical-head acoustic diffraction with
+  Woodworth-Schlosberg creeping-wave ITD and Brown-Duda frequency-dependent ILD.
+- `hearweave.rir` (`RoomConfig`, `generate_ism_rir`, `simulate_reverberant_scene`,
+  `direct_to_reverberant_ratio_db`): vectorized 3-D Allen-Berkley Image-Source
+  Method room impulse response simulator with fractional-sample sinc interpolation.
+- `StreamingMVDR` in `hearweave.streaming`: stateful STFT/WOLA online adaptive
+  MVDR beamformer with exponential covariance smoothing, diagonal loading, and
+  block-size invariance.
+- `tests/test_wearable_acoustics.py`: unit coverage for head-shadow symmetry/ILD,
+  3-D ISM direct arrival & RT60 DRR monotonicity, and StreamingMVDR interference
+  rejection (> 3 dB SI-SDR gain over StreamingDelayAndSum).
+
+### Changed
+
+- Synced package version to `0.4.0` across `pyproject.toml`, `__init__.py`, and
+  `CITATION.cff`.
+
 ## [0.3.0] - 2026-08-13
 
 ### Added
